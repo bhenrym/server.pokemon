@@ -1,5 +1,5 @@
 <?php
-// app/Http/Controllers/PokemonController.php
+
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
@@ -16,20 +16,21 @@ class PokemonController extends Controller
 
     public function index(Request $request)
     {
-        $queryParams = $request->only(['limit', 'offset']);
+        $queryParams = $request->only(['limit', 'offset', 'name']);
 
         try {
             $data = $this->pokeService->fetchPokemonsDetailed($queryParams);
+
+            // Manejo de error si viene 'success' falso
+            if (isset($data['success']) && $data['success'] === false) {
+                return response()->json($data, 404);
+            }
+
             return response()->json($data, 200);
-        } catch (\RuntimeException $e) {
-            return response()->json([
-                'error' => 'Error al consumir API externa',
-                'message' => $e->getMessage(),
-            ], 502);
         } catch (\Throwable $e) {
             return response()->json([
-                'error' => 'Error interno',
-                'message' => $e->getMessage(),
+                'success' => false,
+                'message' => 'Error interno: ' . $e->getMessage(),
             ], 500);
         }
     }

@@ -10,36 +10,63 @@ class PokeApiService extends BaseApiService
     {
         parent::__construct('https://pokeapi.co/api/v2', [
             'timeout' => 8,
-            'headers' => [
-                'User-Agent' => 'Laravel-Http-Client/1.0',
-            ],
+            'headers' => ['User-Agent' => 'Laravel-Http-Client/1.0'],
         ]);
     }
 
+    /**
+     * Obtiene la lista principal y luego los detalles de cada Pokémon.
+     * Si se pasa $name, busca el Pokémon por nombre exacto.
+     *
+     * @param array $query ['limit'=>10, 'offset'=>0, 'name'=>null]
+     * @return array
+     */
     public function fetchPokemonsDetailed(array $query = []): array
     {
-        // valores por defecto
-        $defaults = ['offset' => 0, 'limit' => 10];
-        $params = array_merge($defaults, $query);
-        $params['offset'] = (int) $params['offset'];
-        $params['limit']  = (int) $params['limit'];
+        $limit = (int) ($query['limit'] ?? 10);
+        $offset = (int) ($query['offset'] ?? 0);
+        $name = trim($query['name'] ?? '');
 
-        // 1) petición principal
-        // TODO: manejar url en variable de entorno si cambia en el futuro
-        $list = $this->get('/pokemon', $params);
+        // Búsqueda por nombre
+        if ($name !== '') {
+            try {
+                $pokemon = $this->getByUrl($this->baseUri . '/pokemon/' . strtolower($name));
+                $type = $pokemon['types'][0]['type']['name'] ?? null;
+                $image = $pokemon['sprites']['front_default'] ?? null;
 
-        if (empty($list['results']) || !is_array($list['results'])) {
-            return [];
+                return [
+                    [
+                        'name' => $pokemon['name'] ?? null,
+                        'types' => $type,
+                        'image' => $image,
+                    ]
+                ];
+            } catch (\Throwable $e) {
+                // No encontrado o error
+                return [
+                    'success' => false,
+                    'message' => 'No se pudo obtener la información',
+                ];
+            }
         }
 
-        $results = $list['results']; // array de { name, url }
+        // Petición normal con limit / offset
+        $list = $this->get('/pokemon', ['limit' => $limit, 'offset' => $offset]);
 
-        // 2) peticiones paralelas a cada url usando pool
+        if (empty($list['results']) || !is_array($list['results'])) {
+            return [
+                'success' => false,
+                'message' => 'No se pudo obtener la información',
+            ];
+        }
+
+        $results = $list['results'];
+
+        // Pool para detalles
         $poolResponses = Http::withHeaders($this->headers)
             ->withOptions(['timeout' => $this->timeout])
             ->pool(function ($pool) use ($results) {
                 foreach ($results as $r) {
-                    // hacemos GET directo a la url absoluta
                     $pool->get($r['url']);
                 }
             });
@@ -49,27 +76,16 @@ class PokeApiService extends BaseApiService
             $resp = $poolResponses[$i] ?? null;
             if ($resp && $resp->successful()) {
                 $json = $resp->json() ?? [];
-
-                // obtener primer tipo del pokemosn
-                $type = null;
-                if (!empty($json['types']) && is_array($json['types'])) {
-                    // encontrar el type con slot=1 preferente o simplemente el primer elemento
-                    usort($json['types'], fn($a, $b) => ($a['slot'] ?? 0) <=> ($b['slot'] ?? 0));
-                    $type = $json['types'][0]['type']['name'] ?? null;
-                }
-
-                // obtener imagen sprites.front_default temporal
+                $type = $json['types'][0]['type']['name'] ?? null;
                 $image = $json['sprites']['front_default'] ?? null;
-
                 $final[] = [
-                    'name'  => $r['name'] ?? ($json['name'] ?? null),
+                    'name' => $r['name'] ?? ($json['name'] ?? null),
                     'types' => $type,
                     'image' => $image,
                 ];
             } else {
-                // si falla la pet individual, devolvemos datos parcialess
                 $final[] = [
-                    'name'  => $r['name'] ?? null,
+                    'name' => $r['name'] ?? null,
                     'types' => null,
                     'image' => null,
                 ];
