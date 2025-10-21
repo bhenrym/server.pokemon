@@ -35,13 +35,7 @@ abstract class BaseApiService
                 ->withOptions(['timeout' => $this->timeout])
                 ->get($url, $query);
 
-            if (! $response->successful()) {
-                throw new \RuntimeException(sprintf(
-                    'External API error (%d) %s',
-                    $response->status(),
-                    (string) $response->body()
-                ));
-            }
+            $response->throw();
 
             return $response->json() ?? [];
         } catch (RequestException $e) {
@@ -56,13 +50,7 @@ abstract class BaseApiService
                 ->withOptions(['timeout' => $this->timeout])
                 ->get($url);
 
-            if (! $response->successful()) {
-                throw new \RuntimeException(sprintf(
-                    'External API error (%d) %s',
-                    $response->status(),
-                    (string) $response->body()
-                ));
-            }
+            $response->throw();
 
             return $response->json() ?? [];
         } catch (RequestException $e) {

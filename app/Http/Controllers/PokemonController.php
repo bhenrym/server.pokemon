@@ -21,8 +21,7 @@ class PokemonController extends Controller
         try {
             $data = $this->pokeService->fetchPokemonsDetailed($queryParams);
 
-            // Manejo de error si viene 'success' falso
-            if (isset($data['success']) && $data['success'] === false) {
+            if (isset($data['success']) && !$data['success']) {
                 return response()->json($data, 404);
             }
 
